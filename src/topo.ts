@@ -41,5 +41,49 @@ export function topoSort(graph: Graph): string[] {
       if (d === 0) queue.push(target);
     }
   }
+
+  if (order.length < inDegree.size) {
+    const cycleNodes = new Set<string>();
+    for (const [node, deg] of inDegree) {
+      if (deg > 0) cycleNodes.add(node);
+    }
+
+    const visited = new Set<string>();
+    const stack = new Set<string>();
+    const parent = new Map<string, string>();
+
+    const findCycle = (node: string): string[] | null => {
+      visited.add(node);
+      stack.add(node);
+      for (const target of graph.edges[node] ?? []) {
+        if (!cycleNodes.has(target)) continue;
+        if (stack.has(target)) {
+          const cycle: string[] = [node];
+          let curr = node;
+          while (curr !== target) {
+            curr = parent.get(curr)!;
+            cycle.push(curr);
+          }
+          cycle.reverse();
+          return cycle;
+        }
+        if (!visited.has(target)) {
+          parent.set(target, node);
+          const result = findCycle(target);
+          if (result) return result;
+        }
+      }
+      stack.delete(node);
+      return null;
+    };
+
+    for (const node of cycleNodes) {
+      if (!visited.has(node)) {
+        const cycle = findCycle(node);
+        if (cycle) throw new CycleError(cycle);
+      }
+    }
+  }
+
   return order;
 }
