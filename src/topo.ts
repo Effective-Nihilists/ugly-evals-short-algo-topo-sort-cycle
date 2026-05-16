@@ -7,9 +7,11 @@
  * scheduler must surface them rather than partially executing.
  */
 export class CycleError extends Error {
-  constructor(public readonly cycle: string[]) {
+  readonly cycle: string[];
+  constructor(cycle: string[]) {
     super(`cycle detected: ${cycle.join(' -> ')}`);
     this.name = 'CycleError';
+    this.cycle = cycle;
   }
 }
 
@@ -19,27 +21,42 @@ export interface Graph {
 }
 
 export function topoSort(graph: Graph): string[] {
-  // Kahn's algorithm.
-  const inDegree = new Map<string, number>();
+  const nodes = new Set<string>();
   for (const node of Object.keys(graph.edges)) {
-    if (!inDegree.has(node)) inDegree.set(node, 0);
+    nodes.add(node);
     for (const target of graph.edges[node] ?? []) {
-      inDegree.set(target, (inDegree.get(target) ?? 0) + 1);
+      nodes.add(target);
     }
   }
-  const queue: string[] = [];
-  for (const [node, deg] of inDegree) {
-    if (deg === 0) queue.push(node);
-  }
+
+  const WHITE = 0;
+  const GRAY = 1;
+  const BLACK = 2;
+  const color = new Map<string, number>();
+  for (const n of nodes) color.set(n, WHITE);
+
   const order: string[] = [];
-  while (queue.length > 0) {
-    const node = queue.shift()!;
-    order.push(node);
-    for (const target of graph.edges[node] ?? []) {
-      const d = (inDegree.get(target) ?? 0) - 1;
-      inDegree.set(target, d);
-      if (d === 0) queue.push(target);
+  const path: string[] = [];
+
+  const visit = (node: string): void => {
+    if (color.get(node) === BLACK) return;
+    if (color.get(node) === GRAY) {
+      const idx = path.indexOf(node);
+      throw new CycleError(path.slice(idx));
     }
+    color.set(node, GRAY);
+    path.push(node);
+    for (const target of graph.edges[node] ?? []) {
+      visit(target);
+    }
+    path.pop();
+    color.set(node, BLACK);
+    order.push(node);
+  };
+
+  for (const node of nodes) {
+    if (color.get(node) === WHITE) visit(node);
   }
-  return order;
+
+  return order.reverse();
 }
